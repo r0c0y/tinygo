@@ -1374,11 +1374,16 @@ func (b *builder) createFunctionStart(intrinsic bool) {
 			dbgParam := b.getLocalVariable(param.Object().(*types.Var))
 			loc := b.GetCurrentDebugLocation()
 			if len(fields) == 1 {
-				expr := b.dibuilder.CreateExpression(nil)
-				b.dibuilder.InsertValueAtEnd(fields[0], dbgParam, expr, loc, entryBlock)
+				if b.targetData.TypeAllocSize(fields[0].Type()) != 0 {
+					expr := b.dibuilder.CreateExpression(nil)
+					b.dibuilder.InsertValueAtEnd(fields[0], dbgParam, expr, loc, entryBlock)
+				}
 			} else {
 				fieldOffsets := b.expandFormalParamOffsets(llvmType)
 				for i, field := range fields {
+					if b.targetData.TypeAllocSize(field.Type()) == 0 {
+						continue
+					}
 					expr := b.dibuilder.CreateExpression([]uint64{
 						0x1000,              // DW_OP_LLVM_fragment
 						fieldOffsets[i] * 8, // offset in bits
@@ -1484,6 +1489,10 @@ func (b *builder) createFunction() {
 					expr = b.dibuilder.CreateExpression([]uint64{0x06}) // DW_OP_deref, DWARF 5 section 2.5.1.3.
 				} else {
 					value = b.getValue(instr.X, getPos(instr))
+					if b.targetData.TypeAllocSize(value.Type()) == 0 {
+						// No storage to describe, and LLVM 22 and earlier crash on it.
+						continue
+					}
 				}
 				b.dibuilder.InsertValueAtEnd(value, dbgVar, expr, llvm.DebugLoc{
 					Line:  uint(pos.Line),

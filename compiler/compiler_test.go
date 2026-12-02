@@ -501,6 +501,26 @@ func TestLargeAggregateDebugValue(t *testing.T) {
 	}
 }
 
+// LLVM 22 and earlier crash in instruction selection on a debug value of a
+// zero-size type, so none may be emitted.
+func TestZeroSizeDebugValue(t *testing.T) {
+	mod, errs := testCompilePackageWithDebug(t, &compileopts.Options{Target: "wasm"}, "zero-size-debug.go", true)
+	defer mod.Dispose()
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	if err := llvm.VerifyModule(mod, llvm.ReturnStatusAction); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"main.zeroArray", "main.zeroStruct", "main.zeroParam"} {
+		for line := range strings.Lines(mod.NamedFunction(name).String()) {
+			if strings.Contains(line, "#dbg_value([0 x") || strings.Contains(line, "#dbg_value({}") {
+				t.Errorf("%s has a debug value of a zero-size type: %s", name, strings.TrimSpace(line))
+			}
+		}
+	}
+}
+
 func TestLargeSliceElement(t *testing.T) {
 	options := &compileopts.Options{GOOS: "linux", GOARCH: "amd64"}
 	mod, errs := testCompilePackage(t, options, "slice-large-element.go")
