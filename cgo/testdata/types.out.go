@@ -138,6 +138,15 @@ type _Cgo_struct_types_t struct {
 }
 type _Cgo_types_t = _Cgo_struct_types_t
 type _Cgo_myIntArray = [10]_Cgo_int
+type _Cgo_int8_t = _Cgo_schar
+type _Cgo_uint8_t = _Cgo_uchar
+type _Cgo_int16_t = _Cgo_short
+type _Cgo_uint16_t = _Cgo_ushort
+type _Cgo_int32_t = _Cgo_int
+type _Cgo_uint32_t = _Cgo_uint
+type _Cgo_int64_t = _Cgo_longlong
+type _Cgo_uint64_t = _Cgo_ulonglong
+type _Cgo_uintptr_t = _Cgo_uint
 type _Cgo_struct_bitfield_t struct {
 	start        _Cgo_uchar
 	__bitfield_1 _Cgo_uchar

@@ -105,18 +105,9 @@ type noescapingFunc struct {
 // cgoAliases list type aliases between Go and C, for types that are equivalent
 // in both languages. See addTypeAliases.
 var cgoAliases = map[string]string{
-	"_Cgo_int8_t":    "int8",
-	"_Cgo_int16_t":   "int16",
-	"_Cgo_int32_t":   "int32",
-	"_Cgo_int64_t":   "int64",
-	"_Cgo_uint8_t":   "uint8",
-	"_Cgo_uint16_t":  "uint16",
-	"_Cgo_uint32_t":  "uint32",
-	"_Cgo_uint64_t":  "uint64",
-	"_Cgo_uintptr_t": "uintptr",
-	"_Cgo_float":     "float32",
-	"_Cgo_double":    "float64",
-	"_Cgo__Bool":     "bool",
+	"_Cgo_float":  "float32",
+	"_Cgo_double": "float64",
+	"_Cgo__Bool":  "bool",
 }
 
 // builtinAliases are handled specially because they only exist on the Go side
@@ -1300,8 +1291,7 @@ func (p *cgoPackage) getUnnamedDeclName(prefix string, itf any) string {
 // getASTDeclName will declare the given C AST node (if not already defined) and
 // will return its name, in the form of C.foo.
 func (f *cgoFile) getASTDeclName(name string, found clangCursor, iscall bool) string {
-	// Some types are defined in stdint.h and map directly to a particular Go
-	// type.
+	// Some C types map directly to a particular Go type.
 	if alias := cgoAliases["_Cgo_"+name]; alias != "" {
 		return alias
 	}

@@ -1,6 +1,8 @@
 package main
 
 /*
+#include <stdint.h>
+
 // Simple typedef.
 typedef int myint;
 
@@ -149,6 +151,29 @@ var (
 	// Arrays.
 	_ C.myIntArray
 )
+
+// Test that stdint types are the same types as their C typedefs.
+func stdintTypes() {
+	var (
+		i8  C.schar
+		u8  C.uchar
+		i16 C.short
+		u16 C.ushort
+		i32 C.int
+		u32 C.uint
+		i64 C.longlong
+		u64 C.ulonglong
+	)
+	var _ C.int8_t = i8
+	var _ C.uint8_t = u8
+	var _ C.int16_t = i16
+	var _ C.uint16_t = u16
+	var _ C.int32_t = i32
+	var _ C.uint32_t = u32
+	var _ C.int64_t = i64
+	var _ C.uint64_t = u64
+	var _ C.uintptr_t = u32
+}
 
 // Test bitfield accesses.
 func accessBitfields() {
