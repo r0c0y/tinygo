@@ -2236,6 +2236,9 @@ func (b *builder) createInstruction(instr ssa.Instruction) {
 		b.createRuntimeInvoke("_panic", []llvm.Value{value}, "")
 		b.createUnwindReturnOrUnreachable()
 	case *ssa.Return:
+		if b.SpeedLevel > 0 {
+			b.inlineReturnedHelper(instr)
+		}
 		if b.hasDeferFrame() {
 			b.createRuntimeCall("destroyDeferFrame", []llvm.Value{b.deferFrame}, "")
 			if b.usesReturnUnwind() {

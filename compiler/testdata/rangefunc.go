@@ -22,6 +22,33 @@ func lastIndex(s []int, x int) int {
 	return -1
 }
 
+// reversed returns the result of a helper that returns the iterator, as
+// strings.SplitSeq does, so the call of the helper is marked too.
+func reversed(s []int) func(func(int, int) bool) {
+	return backward(s)
+}
+
+func lastIndexReversed(s []int, x int) int {
+	for i, v := range reversed(s) {
+		if v == x {
+			return i
+		}
+	}
+	return -1
+}
+
+// adder returns the result of a helper that returns a closure that is not an
+// iterator, so the call of the helper is not marked.
+func adder(n int) func(int) int {
+	return makeAdder(n)
+}
+
+func makeAdder(n int) func(int) int {
+	return func(x int) int {
+		return x + n
+	}
+}
+
 // The iterator calls yield from two places, so the loop body is not marked.
 func twice(yield func(int) bool) {
 	if !yield(1) {

@@ -3,6 +3,7 @@
 package escapeallocs
 
 import (
+	"iter"
 	"slices"
 	"testing"
 )
@@ -144,6 +145,31 @@ func sumBackward(s []uint16) int {
 	return n
 }
 
+// backwardOf returns the result of a helper that returns the iterator, as
+// strings.SplitSeq does.
+func backwardOf(s []uint16) iter.Seq2[int, uint16] {
+	return slices.Backward(s)
+}
+
+//go:noinline
+func lastIndexBackwardOf(s []uint16, c uint16) int {
+	for i, v := range backwardOf(s) {
+		if v == c {
+			return i
+		}
+	}
+	return -1
+}
+
+//go:noinline
+func sumBackwardOf(s []uint16) int {
+	n := 0
+	for _, v := range backwardOf(s) {
+		n = n*31 + int(v)
+	}
+	return n
+}
+
 // Range-over-func loops over an iterator from another package. With two
 // callers of the same iterator, LLVM did not inline it and the loop body, the
 // loop variables and the iterator state escaped.
@@ -153,5 +179,11 @@ func TestRangeOverFunc(t *testing.T) {
 	})
 	checkNoAllocs(t, func() {
 		sinkInt = sumBackward(input)
+	})
+	checkNoAllocs(t, func() {
+		sinkInt = lastIndexBackwardOf(input, 1)
+	})
+	checkNoAllocs(t, func() {
+		sinkInt = sumBackwardOf(input)
 	})
 }

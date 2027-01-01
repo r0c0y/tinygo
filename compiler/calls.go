@@ -960,7 +960,11 @@ func (c *context) planRangeFunc(call *ssa.CallCommon) (plan rangeFuncPlan, size 
 	if fn := call.StaticCallee(); fn != nil {
 		plan.iterators = []*ssa.Function{fn}
 	} else if plan.constructor, ok = call.Value.(*ssa.Call); ok {
-		plan.iterators = returnedLiterals(plan.constructor.Call.StaticCallee())
+		constructor := plan.constructor.Call.StaticCallee()
+		plan.iterators = returnedLiterals(constructor)
+		if helper := c.returnedHelper(constructor); helper != nil {
+			plan.iterators = returnedLiterals(helper)
+		}
 	}
 	if plan.iterators == nil {
 		return plan, 0, false
@@ -1022,6 +1026,59 @@ func returnedLiterals(fn *ssa.Function) (literals []*ssa.Function) {
 	return literals
 }
 
+// returnedHelper returns the function whose result fn returns, such as splitSeq
+// in strings.SplitSeq, if that function returns function literals. The call is
+// inlined into fn, so that a loop over the result of fn sees the literals.
+func (c *context) returnedHelper(fn *ssa.Function) *ssa.Function {
+	// A wrapper that go/ssa adds, such as (*T).M for a method of T, is only
+	// called through an interface or a method value, never by a loop.
+	if fn == nil || fn.Synthetic != "" {
+		return nil
+	}
+	var call *ssa.Call
+	for _, block := range fn.Blocks {
+		ret, ok := block.Instrs[len(block.Instrs)-1].(*ssa.Return)
+		if !ok {
+			continue
+		}
+		if call != nil || len(ret.Results) != 1 {
+			return nil
+		}
+		if call, ok = ret.Results[0].(*ssa.Call); !ok {
+			return nil
+		}
+	}
+	if call == nil {
+		return nil
+	}
+	helper := call.Call.StaticCallee()
+	literals := returnedLiterals(helper)
+	if literals == nil || !isIterator(call.Type()) || !c.canInline(helper) {
+		return nil
+	}
+	// A loop inlines the helper and the literals it returns, so the helper is
+	// not inlined if they are too large for any loop.
+	size := c.inlinedSize(helper)
+	for _, literal := range literals {
+		size += c.inlinedSize(literal)
+	}
+	if size > c.rangeFuncBudget() {
+		return nil
+	}
+	return helper
+}
+
+// isIterator reports whether a range-over-func loop can range over a function
+// of type t, such as iter.Seq.
+func isIterator(t types.Type) bool {
+	sig, ok := t.Underlying().(*types.Signature)
+	if !ok || sig.Params().Len() != 1 || sig.Results().Len() != 0 {
+		return false
+	}
+	yield, ok := sig.Params().At(0).Type().Underlying().(*types.Signature)
+	return ok && yield.Results().Len() == 1 && types.Identical(yield.Results().At(0).Type().Underlying(), types.Typ[types.Bool])
+}
+
 // inlinedSize returns how many SSA instructions fn adds where it is inlined,
 // with the range-over-func loops in it that are inlined too.
 func (c *context) inlinedSize(fn *ssa.Function) int {
@@ -1042,6 +1099,9 @@ func (c *context) inlinedSize(fn *ssa.Function) int {
 			}
 			size++
 		}
+	}
+	if helper := c.returnedHelper(fn); helper != nil {
+		size += c.inlinedSize(helper)
 	}
 	size = min(size, maxRangeFuncSize)
 	c.rangeFuncSizes[fn] = size
@@ -1073,21 +1133,33 @@ func (c *context) canInline(fn *ssa.Function) bool {
 // planned by planRangeFunc. The call that returned the iterator is inlined
 // first, which makes the call of the iterator direct.
 func (b *builder) inlineRangeFunc(call, callee llvm.Value, instr *ssa.CallCommon, plan rangeFuncPlan) {
-	alwaysInline := b.ctx.CreateEnumAttribute(llvm.AttributeKindID("alwaysinline"), 0)
-	markCall := func(call, fn llvm.Value) {
-		// Don't inline a wrapper that catches a panic.
-		if !call.IsACallInst().IsNil() && call.CalledValue() == fn {
-			call.AddCallSiteAttribute(-1, alwaysInline)
-		}
-	}
-	markCall(call, callee)
+	b.markAlwaysInline(call, callee)
 	if plan.constructor != nil {
 		_, fn := b.getFunction(plan.constructor.Call.StaticCallee())
-		markCall(b.getValue(plan.constructor, getPos(plan.constructor)), fn)
+		b.markAlwaysInline(b.getValue(plan.constructor, getPos(plan.constructor)), fn)
 	}
 	if plan.inlineBody {
 		_, body := b.getFunction(instr.Args[0].(*ssa.MakeClosure).Fn.(*ssa.Function))
-		body.AddFunctionAttr(alwaysInline)
+		body.AddFunctionAttr(b.ctx.CreateEnumAttribute(llvm.AttributeKindID("alwaysinline"), 0))
+	}
+}
+
+// inlineReturnedHelper marks the call alwaysinline whose result ret returns, if
+// it is the call of returnedHelper.
+func (b *builder) inlineReturnedHelper(ret *ssa.Return) {
+	helper := b.returnedHelper(b.fn)
+	if helper == nil {
+		return
+	}
+	_, fn := b.getFunction(helper)
+	b.markAlwaysInline(b.getValue(ret.Results[0], getPos(ret)), fn)
+}
+
+// markAlwaysInline marks call alwaysinline if it is a direct call of fn.
+func (b *builder) markAlwaysInline(call, fn llvm.Value) {
+	// Don't inline a wrapper that catches a panic.
+	if !call.IsACallInst().IsNil() && call.CalledValue() == fn {
+		call.AddCallSiteAttribute(-1, b.ctx.CreateEnumAttribute(llvm.AttributeKindID("alwaysinline"), 0))
 	}
 }
 

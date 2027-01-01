@@ -518,6 +518,10 @@ func TestRangeFuncInlining(t *testing.T) {
 			}{
 				{"main.lastIndex", "main.backward", "z2"},
 				{"main.lastIndex", "", "z2"},
+				{"main.reversed", "main.backward", "z2"},
+				{"main.lastIndexReversed", "main.reversed", "z2"},
+				{"main.lastIndexReversed", "", "z2"},
+				{"main.adder", "main.makeAdder", ""},
 				{"main.sumTwice", "main.twice", "z2"},
 				{"main.sumOnce", "main.once", ""},
 				{"main.recoverEach", "main.backward", "z2"},
@@ -534,6 +538,7 @@ func TestRangeFuncInlining(t *testing.T) {
 				fn, marked string
 			}{
 				{"main.lastIndex$1", "z2"},
+				{"main.lastIndexReversed$1", "z2"},
 				{"main.sumTwice$1", ""},
 				{"main.sumOnce$1", ""},
 				{"main.recoverEach$1", ""},
